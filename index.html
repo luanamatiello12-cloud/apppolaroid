@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Polaroid Live Cam</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        body {
+            background-color: #d8b4b4;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+        }
+
+        /* EFEITO DE FLASH */
+        #flash {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: white;
+            opacity: 0;
+            z-index: 100;
+            pointer-events: none;
+        }
+        .flash-active { animation: flash-anim 0.4s ease-out; }
+        @keyframes flash-anim {
+            0% { opacity: 1; }
+            100% { opacity: 0; }
+        }
+
+        .camera-container {
+            position: relative;
+            width: 350px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* --- CORPO DA CÂMERA --- */
+        .camera-body {
+            position: relative;
+            width: 320px;
+            height: 220px;
+            background-color: #f7f3e8;
+            border-radius: 20px 20px 0 0;
+            z-index: 10;
+            box-shadow: inset 0 5px 15px rgba(255,255,255,0.5);
+        }
+
+        #shutter-btn {
+            position: absolute;
+            top: -15px;
+            right: 40px;
+            width: 50px; height: 20px;
+            background: #222;
+            border-radius: 5px 5px 0 0;
+            cursor: pointer;
+            z-index: 11;
+            border: none;
+        }
+
+        /* VISOR (MOSTRA A CÂMERA EM TEMPO REAL) */
+        .viewfinder {
+            position: absolute;
+            top: 40px;
+            right: 30px;
+            width: 70px;
+            height: 70px;
+            background: #000;
+            border: 6px solid #aaa;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        #video-preview {
+            width: 100%; height: 100%; object-fit: cover;
+        }
+
+        .lens {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -40%);
+            width: 140px; height: 140px;
+            background: #222; border: 15px solid #fff;
+            border-radius: 50%; z-index: 12;
+        }
+
+        .camera-base {
+            width: 340px; height: 70px;
+            background-color: #722f37;
+            border-radius: 0 0 25px 25px;
+            z-index: 20; position: relative;
+        }
+
+        /* --- FOTO POLAROID (O QUE SERÁ SALVO) --- */
+        #photo-to-save {
+            position: absolute;
+            top: 160px;
+            left: 50%;
+            transform: translateX(-50%) translateY(0);
+            width: 200px;
+            height: 240px;
+            background: white;
+            padding: 12px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            z-index: 5;
+            transition: transform 2s cubic-bezier(0.1, 0.5, 0.1, 1);
+            opacity: 0;
+            text-align: center;
+        }
+
+        #canvas-capture {
+            width: 100%;
+            height: 180px;
+            background: #eee;
+            object-fit: cover;
+        }
+
+        .photo-text {
+            margin-top: 15px;
+            font-family: 'Courier New', Courier, monospace;
+            font-weight: bold;
+            color: #444;
+        }
+
+        .photo.eject {
+            opacity: 1;
+            transform: translateX(-50%) translateY(145px);
+        }
+
+        .center-stripes {
+            position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+            width: 30px; height: 60px;
+            background: linear-gradient(to right, #27ae60 50%, #e74c3c 50%);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="flash"></div>
+
+    <div class="camera-container">
+        <button id="shutter-btn"></button>
+
+        <div class="camera-body">
+            <div class="viewfinder">
+                <video id="video-preview" autoplay playsinline></video>
+            </div>
+            <div class="center-stripes"></div>
+            <div class="lens"></div>
+        </div>
+        
+        <div class="camera-base"></div>
+
+        <div id="photo-to-save" class="photo">
+            <canvas id="canvas-capture"></canvas>
+            <div class="photo-text" id="date-text">MARCH 2026</div>
+        </div>
+    </div>
+
+    <script>
+        const video = document.getElementById('video-preview');
+        const canvas = document.getElementById('canvas-capture');
+        const shutterBtn = document.getElementById('shutter-btn');
+        const photoDiv = document.getElementById('photo-to-save');
+        const flash = document.getElementById('flash');
+
+        // 1. ACESSAR A CÂMERA
+        async function setupCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                video.srcObject = stream;
+            } catch (err) {
+                alert("Erro ao acessar a câmera: " + err);
+            }
+        }
+
+        // 2. TIRAR A FOTO
+        shutterBtn.addEventListener('click', () => {
+            // Efeito de Flash
+            flash.classList.add('flash-active');
+            setTimeout(() => flash.classList.remove('flash-active'), 400);
+
+            // Desenha o frame atual do vídeo no Canvas
+            const context = canvas.getContext('2d');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            // Ejeta a Polaroid
+            photoDiv.classList.add('eject');
+
+            // 3. SALVAR NA GALERIA (Após a animação começar)
+            setTimeout(() => {
+                html2canvas(photoDiv).then(canvasResult => {
+                    const link = document.createElement('a');
+                    link.download = 'minha-polaroid.png';
+                    link.href = canvasResult.toDataURL('image/png');
+                    link.click();
+                });
+            }, 1000);
+        });
+
+        setupCamera();
+    </script>
+</body>
+</html>
